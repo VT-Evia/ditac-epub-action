@@ -1,5 +1,5 @@
-name: 'Build EPUB/PDF with ditac (plus-fop required)'
-description: 'Convert a DITA map to EPUB/EPUB3/PDF using XMLmind DITA Converter (ditac) plus-fop bundle'
+name: 'Build EPUB with ditac'
+description: 'Convert a DITA map to EPUB/EPUB3 using XMLmind DITA Converter (ditac)'
 author: 'VT-Evia'
 branding:
   color: blue
@@ -7,17 +7,17 @@ branding:
 
 inputs:
   map:
-    description: 'Path to the DITA map (e.g., docs/document.ditamap)'
+    description: 'Path to the DITA map (e.g., example/document.ditamap)'
     required: true
   output:
-    description: 'Output file path (e.g., out/book.epub or out/book.pdf)'
+    description: 'Output EPUB path (e.g., out/book.epub)'
     required: true
   format:
-    description: 'Target format: epub, epub3, or pdf (inferred from output extension if omitted)'
+    description: 'Target format: epub or epub3'
     required: false
     default: 'epub3'
   resources-dir:
-    description: 'xsl-resources-directory (CSS/images); created if missing'
+    description: 'xsl-resources-directory (CSS/images); will be created if missing'
     required: false
     default: 'res'
   ditac-version:
@@ -33,7 +33,7 @@ inputs:
     required: false
     default: ''
   validate-with-epubcheck:
-    description: 'Run EPUBCheck after EPUB build (true/false).'
+    description: 'Run EPUBCheck after build (true/false).'
     required: false
     default: 'true'
   epubcheck-version:
@@ -50,53 +50,47 @@ runs:
         distribution: temurin
         java-version: ${{ inputs.java-version }}
 
-    # Cache the extracted ditac by version (folder name may vary; use a glob)
-    - name: Restore ditac (plus-fop) cache
+    # Cache any folder that begins with "ditac-${version}"
+    - name: Restore ditac cache
       id: cache-ditac
       uses: actions/cache@v4
       with:
         path: ditac-${{ inputs.ditac-version }}*
-        key: ditac-${{ inputs.ditac-version }}-plus-fop
+        key: ditac-${{ inputs.ditac-version }}
 
-    - name: Download ditac (plus-fop)
+    - name: Download ditac
       if: steps.cache-ditac.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail
         VERSION="${{ inputs.ditac-version }}"
-        URL="https://www.xmlmind.com/ditac/_download/ditac-${VERSION}-plus-fop.zip"
-        echo "Downloading $URL"
-        curl -fsSL -o ditac.zip "$URL"
+        URL_PRIMARY="https://www.xmlmind.com/ditac/_download/ditac-${VERSION}.zip"
+        URL_FOP="https://www.xmlmind.com/ditac/_download/ditac-${VERSION}-plus-fop.zip"
 
-        # Remove any previous ditac-${VERSION}* folders to avoid unzip prompts
-        rm -rf "ditac-${VERSION}"* || true
+        echo "Attempting: $URL_PRIMARY"
+        if ! curl -fsSL -o ditac.zip "$URL_PRIMARY"; then
+          echo "Primary not found; trying plus-fop archive: $URL_FOP"
+          curl -fsSL -o ditac.zip "$URL_FOP"
+        fi
 
-        # Unzip non-interactively (overwrite if needed)
-        unzip -o -q ditac.zip
+        unzip -q ditac.zip
         rm -f ditac.zip
 
-        echo "Top-level after unzip:"
-        ls -lah
-
-    - name: Locate ditac directory and add to PATH (robust)
+    - name: Locate ditac directory and add to PATH
       shell: bash
       run: |
         set -euo pipefail
-        # Find the actual ditac launcher regardless of folder naming
-        CANDIDATE="$(find "$GITHUB_WORKSPACE" -maxdepth 3 -type f -path "*/bin/ditac" | head -n1 || true)"
-        if [[ -z "${CANDIDATE:-}" ]]; then
-          echo "Could not find bin/ditac after unzip." >&2
-          echo "Workspace tree for debugging:" >&2
-          ls -R || true
+        # Find a directory beginning with "ditac-${version}"
+        DITAC_DIR="$(find . -maxdepth 1 -type d -name "ditac-${{ inputs.ditac-version }}*" | head -n1)"
+        if [[ -z "${DITAC_DIR:-}" ]]; then
+          echo "Could not find ditac directory after unzip." >&2
           exit 1
         fi
-        DITAC_DIR="$(dirname "$(dirname "$CANDIDATE")")"
-        echo "Using ditac in: $DITAC_DIR"
+        echo "Using $DITAC_DIR"
         echo "DITAC_DIR=$DITAC_DIR" >> "$GITHUB_ENV"
-        # Ensure executable bit just in case
-        chmod +x "$DITAC_DIR/bin/ditac" || true
-        echo "$DITAC_DIR/bin" >> "$GITHUB_PATH"
-        "$DITAC_DIR/bin/ditac" -version || true
+        echo "$GITHUB_WORKSPACE/$DITAC_DIR/bin" >> "$GITHUB_PATH"
+        # Quick sanity check
+        ditac -version || true
 
     - name: Ensure directories
       shell: bash
@@ -105,15 +99,11 @@ runs:
         mkdir -p "${{ inputs.resources-dir }}"
         mkdir -p "$(dirname "${{ inputs.output }}")"
 
-    - name: Build with ditac
+    - name: Build EPUB
       shell: bash
       run: |
         set -euo pipefail
-        FMT="${{ inputs.format }}"
-        FORMAT_OPT=""
-        if [ "$FMT" = "epub3" ]; then FORMAT_OPT="-format epub3"; fi
-        # For PDF, the plus-fop bundle provides Apache FOP automatically.
-        # Ditac also infers format from output extension (.epub/.pdf).
+        if [ "${{ inputs.format }}" = "epub3" ]; then FORMAT_OPT="-format epub3"; else FORMAT_OPT=""; fi
         ditac -r . \
               -p xsl-resources-directory "${{ inputs.resources-dir }}" \
               $FORMAT_OPT \
@@ -121,7 +111,7 @@ runs:
               "${{ inputs.output }}" "${{ inputs.map }}"
 
     - name: (Optional) Download EPUBCheck
-      if: inputs.validate-with-epubcheck == 'true' && (inputs.format == 'epub' || inputs.format == 'epub3' || endsWith(inputs.output, '.epub'))
+      if: inputs.validate-with-epubcheck == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -132,7 +122,7 @@ runs:
         echo "EPUBCHECK_JAR=$GITHUB_WORKSPACE/epubcheck-${EC_VER}/epubcheck.jar" >> "$GITHUB_ENV"
 
     - name: (Optional) Validate EPUB
-      if: inputs.validate-with-epubcheck == 'true' && (inputs.format == 'epub' || inputs.format == 'epub3' || endsWith(inputs.output, '.epub'))
+      if: inputs.validate-with-epubcheck == 'true'
       shell: bash
       run: |
         set -euo pipefail

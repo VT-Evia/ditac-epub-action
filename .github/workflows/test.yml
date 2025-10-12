@@ -7,44 +7,34 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-epub:
+    name: Build and Validate EPUB
     runs-on: ubuntu-latest
+
     steps:
+      # 1️⃣ Check out the repository (includes action + example content)
       - name: Checkout
         uses: actions/checkout@v4
 
-      # EPUB 3
-      - name: Build EPUB3
+      # 2️⃣ Run the action locally using the example DITA map
+      - name: Run ditac EPUB Action
         uses: ./
         with:
           map: example/document.ditamap
           output: out/example.epub
-          format: epub3
           resources-dir: example/res
+          format: epub3
           validate-with-epubcheck: 'true'
 
+      # 3️⃣ Upload result as artifact for inspection
       - name: Upload EPUB artifact
         uses: actions/upload-artifact@v4
         with:
           name: example-epub
           path: out/example.epub
 
-      # PDF (forces plus-fop bundle automatically)
-      - name: Build PDF
-        uses: ./
-        with:
-          map: example/document.ditamap
-          output: out/example.pdf
-          format: pdf
-          # prefer-plus-fop stays 'auto' (default), which selects plus-fop for PDF
-
-      - name: Upload PDF artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: example-pdf
-          path: out/example.pdf
-
-      - name: List outputs
+      # 4️⃣ Optional: show dir tree for debugging
+      - name: List output files
         run: |
-          echo "Final outputs:"
-          ls -l out || true
+          echo "EPUB build complete. Output directory contents:"
+          tree out || ls -R out
