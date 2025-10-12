@@ -1,0 +1,5 @@
+out/
+*.zip
+epubcheck-*/
+ditac-*/
+.DS_Store

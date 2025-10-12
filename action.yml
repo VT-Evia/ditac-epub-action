@@ -1,0 +1,103 @@
+name: 'Build EPUB with ditac'
+description: 'Convert a DITA map to EPUB/EPUB3 using XMLmind DITA Converter (ditac)'
+author: 'VT-Evia'
+branding:
+  color: blue
+  icon: book
+
+inputs:
+  map:
+    description: 'Path to the DITA map (e.g., example/document.ditamap)'
+    required: true
+  output:
+    description: 'Output EPUB path (e.g., out/book.epub)'
+    required: true
+  format:
+    description: 'Target format: epub or epub3'
+    required: false
+    default: 'epub3'
+  ditac-version:
+    description: 'ditac version tag, e.g., 3_17_2'
+    required: false
+    default: '3_17_2'
+  resources-dir:
+    description: 'xsl-resources-directory (CSS/images); will be created if missing'
+    required: false
+    default: 'res'
+  java-version:
+    description: 'Java version to install (ditac supports Java 8+).'
+    required: false
+    default: '17'
+  extra-args:
+    description: 'Additional arguments passed to ditac (advanced).'
+    required: false
+    default: ''
+  validate-with-epubcheck:
+    description: 'Run EPUBCheck after build (true/false).'
+    required: false
+    default: 'true'
+  epubcheck-version:
+    description: 'EPUBCheck version (used if validate-with-epubcheck=true).'
+    required: false
+    default: '5.1.0'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Restore ditac cache
+      id: cache-ditac
+      uses: actions/cache@v4
+      with:
+        path: ditac-${{ inputs.ditac-version }}
+        key: ditac-${{ inputs.ditac-version }}
+
+    - name: Download ditac
+      if: steps.cache-ditac.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        curl -fsSL -o ditac.zip "https://www.xmlmind.com/ditac/ditac-${{ inputs.ditac-version }}.zip"
+        unzip -q ditac.zip
+        rm -f ditac.zip
+
+    - name: Add ditac to PATH
+      shell: bash
+      run: echo "$GITHUB_WORKSPACE/ditac-${{ inputs.ditac-version }}/bin" >> "$GITHUB_PATH"
+
+    - name: Ensure directories
+      shell: bash
+      run: |
+        mkdir -p "${{ inputs.resources-dir }}"
+        mkdir -p "$(dirname "${{ inputs.output }}")"
+
+    - name: Build EPUB
+      shell: bash
+      run: |
+        if [ "${{ inputs.format }}" = "epub3" ]; then FORMAT_OPT="-format epub3"; else FORMAT_OPT=""; fi
+        set -e
+        ditac -r . \
+              -p xsl-resources-directory "${{ inputs.resources-dir }}" \
+              $FORMAT_OPT \
+              ${{ inputs.extra-args }} \
+              "${{ inputs.output }}" "${{ inputs.map }}"
+
+    - name: (Optional) Download EPUBCheck
+      if: inputs.validate-with-epubcheck == 'true'
+      shell: bash
+      run: |
+        curl -fsSL -o epubcheck.zip "https://github.com/w3c/epubcheck/releases/download/v${{ inputs.epubcheck-version }}/epubcheck-${{ inputs.epubcheck-version }}.zip"
+        unzip -q epubcheck.zip
+        rm -f epubcheck.zip
+        echo "EPUBCHECK_JAR=$GITHUB_WORKSPACE/epubcheck-${{ inputs.epubcheck-version }}/epubcheck.jar" >> "$GITHUB_ENV"
+
+    - name: (Optional) Validate EPUB
+      if: inputs.validate-with-epubcheck == 'true'
+      shell: bash
+      run: |
+        # Fail on EPUBCheck errors; print report
+        java -jar "$EPUBCHECK_JAR" "${{ inputs.output }}"

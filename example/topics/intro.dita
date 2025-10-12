@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic PUBLIC "-//OASIS//DTD DITA Topic//EN" "topic.dtd">
+<topic id="intro">
+  <title>Welcome</title>
+  <body>
+    <p>This is a minimal sample built with <b>ditac</b> inside GitHub Actions.</p>
+  </body>
+</topic>
