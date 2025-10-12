@@ -50,7 +50,7 @@ runs:
         distribution: temurin
         java-version: ${{ inputs.java-version }}
 
-    # Cache the plus-fop bundle by version (folder name may vary; cache pattern uses a glob)
+    # Cache the extracted ditac by version (folder name may vary; use a glob)
     - name: Restore ditac (plus-fop) cache
       id: cache-ditac
       uses: actions/cache@v4
@@ -67,8 +67,14 @@ runs:
         URL="https://www.xmlmind.com/ditac/_download/ditac-${VERSION}-plus-fop.zip"
         echo "Downloading $URL"
         curl -fsSL -o ditac.zip "$URL"
-        unzip -q ditac.zip
+
+        # Remove any previous ditac-${VERSION}* folders to avoid unzip prompts
+        rm -rf "ditac-${VERSION}"* || true
+
+        # Unzip non-interactively (overwrite if needed)
+        unzip -o -q ditac.zip
         rm -f ditac.zip
+
         echo "Top-level after unzip:"
         ls -lah
 
@@ -87,7 +93,7 @@ runs:
         DITAC_DIR="$(dirname "$(dirname "$CANDIDATE")")"
         echo "Using ditac in: $DITAC_DIR"
         echo "DITAC_DIR=$DITAC_DIR" >> "$GITHUB_ENV"
-        # Ensure executable bit (some zips can drop it)
+        # Ensure executable bit just in case
         chmod +x "$DITAC_DIR/bin/ditac" || true
         echo "$DITAC_DIR/bin" >> "$GITHUB_PATH"
         "$DITAC_DIR/bin/ditac" -version || true
@@ -106,7 +112,8 @@ runs:
         FMT="${{ inputs.format }}"
         FORMAT_OPT=""
         if [ "$FMT" = "epub3" ]; then FORMAT_OPT="-format epub3"; fi
-        # For PDF, plus-fop provides Apache FOP automatically. Ditac also infers format from output extension.
+        # For PDF, the plus-fop bundle provides Apache FOP automatically.
+        # Ditac also infers format from output extension (.epub/.pdf).
         ditac -r . \
               -p xsl-resources-directory "${{ inputs.resources-dir }}" \
               $FORMAT_OPT \
