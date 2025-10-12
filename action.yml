@@ -16,14 +16,14 @@ inputs:
     description: 'Target format: epub or epub3'
     required: false
     default: 'epub3'
-  ditac-version:
-    description: 'ditac version tag, e.g., 3_17_2'
-    required: false
-    default: '3_17_2'
   resources-dir:
     description: 'xsl-resources-directory (CSS/images); will be created if missing'
     required: false
     default: 'res'
+  ditac-version:
+    description: 'ditac version tag, e.g., 3_17_2'
+    required: false
+    default: '3_17_2'
   java-version:
     description: 'Java version to install (ditac supports Java 8+).'
     required: false
@@ -50,36 +50,60 @@ runs:
         distribution: temurin
         java-version: ${{ inputs.java-version }}
 
+    # Cache any folder that begins with "ditac-${version}"
     - name: Restore ditac cache
       id: cache-ditac
       uses: actions/cache@v4
       with:
-        path: ditac-${{ inputs.ditac-version }}
+        path: ditac-${{ inputs.ditac-version }}*
         key: ditac-${{ inputs.ditac-version }}
 
     - name: Download ditac
       if: steps.cache-ditac.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        curl -fsSL -o ditac.zip "https://www.xmlmind.com/ditac/ditac-${{ inputs.ditac-version }}.zip"
+        set -euo pipefail
+        VERSION="${{ inputs.ditac-version }}"
+        URL_PRIMARY="https://www.xmlmind.com/ditac/_download/ditac-${VERSION}.zip"
+        URL_FOP="https://www.xmlmind.com/ditac/_download/ditac-${VERSION}-plus-fop.zip"
+
+        echo "Attempting: $URL_PRIMARY"
+        if ! curl -fsSL -o ditac.zip "$URL_PRIMARY"; then
+          echo "Primary not found; trying plus-fop archive: $URL_FOP"
+          curl -fsSL -o ditac.zip "$URL_FOP"
+        fi
+
         unzip -q ditac.zip
         rm -f ditac.zip
 
-    - name: Add ditac to PATH
+    - name: Locate ditac directory and add to PATH
       shell: bash
-      run: echo "$GITHUB_WORKSPACE/ditac-${{ inputs.ditac-version }}/bin" >> "$GITHUB_PATH"
+      run: |
+        set -euo pipefail
+        # Find a directory beginning with "ditac-${version}"
+        DITAC_DIR="$(find . -maxdepth 1 -type d -name "ditac-${{ inputs.ditac-version }}*" | head -n1)"
+        if [[ -z "${DITAC_DIR:-}" ]]; then
+          echo "Could not find ditac directory after unzip." >&2
+          exit 1
+        fi
+        echo "Using $DITAC_DIR"
+        echo "DITAC_DIR=$DITAC_DIR" >> "$GITHUB_ENV"
+        echo "$GITHUB_WORKSPACE/$DITAC_DIR/bin" >> "$GITHUB_PATH"
+        # Quick sanity check
+        ditac -version || true
 
     - name: Ensure directories
       shell: bash
       run: |
+        set -euo pipefail
         mkdir -p "${{ inputs.resources-dir }}"
         mkdir -p "$(dirname "${{ inputs.output }}")"
 
     - name: Build EPUB
       shell: bash
       run: |
+        set -euo pipefail
         if [ "${{ inputs.format }}" = "epub3" ]; then FORMAT_OPT="-format epub3"; else FORMAT_OPT=""; fi
-        set -e
         ditac -r . \
               -p xsl-resources-directory "${{ inputs.resources-dir }}" \
               $FORMAT_OPT \
@@ -90,14 +114,23 @@ runs:
       if: inputs.validate-with-epubcheck == 'true'
       shell: bash
       run: |
-        curl -fsSL -o epubcheck.zip "https://github.com/w3c/epubcheck/releases/download/v${{ inputs.epubcheck-version }}/epubcheck-${{ inputs.epubcheck-version }}.zip"
+        set -euo pipefail
+        EC_VER="${{ inputs.epubcheck-version }}"
+        curl -fsSL -o epubcheck.zip "https://github.com/w3c/epubcheck/releases/download/v${EC_VER}/epubcheck-${EC_VER}.zip"
         unzip -q epubcheck.zip
         rm -f epubcheck.zip
-        echo "EPUBCHECK_JAR=$GITHUB_WORKSPACE/epubcheck-${{ inputs.epubcheck-version }}/epubcheck.jar" >> "$GITHUB_ENV"
+        echo "EPUBCHECK_JAR=$GITHUB_WORKSPACE/epubcheck-${EC_VER}/epubcheck.jar" >> "$GITHUB_ENV"
 
     - name: (Optional) Validate EPUB
       if: inputs.validate-with-epubcheck == 'true'
       shell: bash
       run: |
-        # Fail on EPUBCheck errors; print report
+        set -euo pipefail
         java -jar "$EPUBCHECK_JAR" "${{ inputs.output }}"
+
+    - name: List output (debug)
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "Output directory:"
+        ls -lah "$(dirname "${{ inputs.output }}")"

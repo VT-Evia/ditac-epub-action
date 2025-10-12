@@ -9,6 +9,5 @@ Convert a DITA map to **EPUB/EPUB3** using the XMLmind **DITA Converter (ditac)*
   with:
     map: example/document.ditamap
     output: out/book.epub
-    format: epub3            # or epub
-    resources-dir: example/res
+    format: epub3
     validate-with-epubcheck: 'true'
