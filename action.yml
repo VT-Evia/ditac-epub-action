@@ -23,7 +23,7 @@ inputs:
   ditac-version:
     description: 'ditac version tag, e.g., 3_17_2'
     required: false
-    default: '3_17_2'
+    default: '3_18_0'
   java-version:
     description: 'Java version to install (ditac supports Java 8+).'
     required: false
