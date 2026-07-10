@@ -64,7 +64,7 @@ jobs:
 | `output` | ✅ | — | Output path ending in `.epub` (e.g., `out/book.epub`). |
 | `format` |  | `epub3` | `epub` or `epub3`. (Format is also inferred from `.epub` extension.) |
 | `resources-dir` |  | `res` | Folder passed to `-p xsl-resources-directory` (CSS/images included in EPUB). Created if missing. |
-| `ditac-version` |  | `3_17_2` | `ditac` zip tag to download from XMLmind. |
+| `ditac-version` |  | `3_18_2` | `ditac` zip tag to download from XMLmind. |
 | `java-version` |  | `17` | JDK installed via `actions/setup-java`. |
 | `extra-args` |  | `''` | Advanced: extra flags passed to `ditac` (e.g., profiling properties). |
 | `validate-with-epubcheck` |  | `true` | If `true`, runs EPUBCheck after build. |
@@ -82,7 +82,7 @@ jobs:
 
 ## Common issues
 
-- **404 downloading ditac:** Ensure `ditac-version` matches a published XMLmind zip tag (e.g., `3_17_2`).
+- **404 downloading ditac:** Ensure `ditac-version` matches a published XMLmind zip tag (e.g., `3_18_2`). XMLmind typically only hosts the latest release, so older tags may 404 over time.
 - **No styling in EPUB:** Confirm `resources-dir` is set and contains your CSS (e.g., `docs/res/styles.css`).
 - **Validation fails:** Open the Action logs to see EPUBCheck messages; fix issues in your content or metadata and re-run.
 

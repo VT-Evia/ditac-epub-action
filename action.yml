@@ -23,7 +23,7 @@ inputs:
   ditac-version:
     description: 'ditac zip tag to download from XMLmind'
     required: false
-    default: '3_18_0'
+    default: '3_18_2'
   java-version:
     description: 'Java version to install (ditac supports Java 8+).'
     required: false
