@@ -7,20 +7,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  probe-ditac-version:
-    name: Probe ditac download URLs (temporary)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check candidate versions
-        run: |
-          for v in 3_18_0 3_18_1 3_18_2 3_17_2 3_19_0; do
-            for suffix in "" "-plus-fop"; do
-              url="https://www.xmlmind.com/ditac/_download/ditac-${v}${suffix}.zip"
-              code=$(curl -s -o /dev/null -w "%{http_code}" -L "$url")
-              echo "$url -> $code"
-            done
-          done
-
   build-epub:
     name: Build and Validate EPUB
     runs-on: ubuntu-latest
